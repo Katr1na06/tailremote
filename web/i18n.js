@@ -1,4 +1,4 @@
-export const I18N_VERSION = '8a3b9477cd78';
+export const I18N_VERSION = '93069e167c27';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -101,6 +101,46 @@ const EN_DICT = {
   "toolbar.fullscreenAria": "Toggle full screen",
   "toolbar.showControls": "Show controls",
   "toolbar.remoteInput": "Remote text input",
+  "toolbar.controlCenter": "Control Center",
+  "toolbar.controlCenterTitle": "Control Center",
+  "cc.tab.display": "Display",
+  "cc.tab.quality": "Quality",
+  "cc.tab.sound": "Sound",
+  "cc.tab.input": "Input",
+  "cc.tab.security": "Security",
+  "cc.tab.tools": "Tools",
+  "cc.categoriesAria": "Control Center categories",
+  "cc.unsupported": "Not yet supported by host",
+  "cc.summary.display": "Display",
+  "cc.summary.mode": "Mode",
+  "cc.summary.scale": "Scale",
+  "cc.summary.sound": "Sound",
+  "cc.display.singleWindow": "Single window capture",
+  "cc.display.multiScreen": "Multi-screen view",
+  "cc.quality.codec": "Video codec",
+  "cc.quality.codecAuto": "Auto",
+  "cc.quality.h264Active": "Using H.264",
+  "cc.quality.fpsCap": "FPS limit",
+  "cc.quality.bitrateCap": "Bitrate limit",
+  "cc.quality.codecSelect": "Codec selection",
+  "cc.sound.remote": "Remote sound",
+  "cc.sound.mic": "Microphone",
+  "cc.sound.hostVolume": "Host volume",
+  "cc.input.softKeyboard": "Soft keyboard",
+  "cc.input.openKeyboard": "Open keyboard",
+  "cc.input.closeKeyboard": "Hide keyboard",
+  "cc.input.swapUnavailable": "Cross-OS desktop only",
+  "cc.input.mouseMode": "Mouse mode (Remote / Local)",
+  "cc.security.host": "Host",
+  "cc.security.remoteUnlock": "Remote unlock",
+  "cc.security.viewOnly": "View-only mode",
+  "cc.security.privacyScreen": "Privacy screen",
+  "cc.security.autoLock": "Auto-lock policy",
+  "cc.tools.diagnostics": "Diagnostics",
+  "cc.tools.update": "Host update",
+  "cc.tools.version": "Version",
+  "cc.tools.upToDate": "Up to date",
+  "cc.tools.unknownVersion": "Unknown",
   "panel.displays": "Displays",
   "panel.scale": "Scale",
   "panel.fit": "Fit",
@@ -239,12 +279,12 @@ function writeCachedPack(lang, pack) {
   } catch {}
 }
 
-function resolveBaseUrl() {
+function resolveBaseUrls() {
   const custom = typeof globalThis !== 'undefined' ? globalThis.__TAILREMOTE_I18N_BASE__ : null;
   if (typeof custom === 'string' && custom.trim()) {
-    return custom.trim().replace(/\/+$/, '');
+    return [custom.trim().replace(/\/+$/, '')];
   }
-  return DEFAULT_CDN_BASE;
+  return ['/i18n', DEFAULT_CDN_BASE];
 }
 
 function resolveTimeoutMs() {
@@ -256,21 +296,29 @@ function fetchPack(lang) {
   if (typeof fetch !== 'function') return Promise.resolve(null);
   const existing = inFlight.get(lang);
   if (existing) return existing;
-  const url = resolveBaseUrl() + '/' + encodeURIComponent(lang) + '.json?v=' + encodeURIComponent(I18N_VERSION);
-  const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  let timer = null;
+  const bases = resolveBaseUrls();
+  const suffix = '/' + encodeURIComponent(lang) + '.json?v=' + encodeURIComponent(I18N_VERSION);
   const promise = (async () => {
     try {
-      if (controller) {
-        timer = setTimeout(() => controller.abort(), resolveTimeoutMs());
+      for (const base of bases) {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        let timer = null;
+        try {
+          if (controller) {
+            timer = setTimeout(() => controller.abort(), resolveTimeoutMs());
+          }
+          const res = await fetch(base + suffix, controller ? { signal: controller.signal } : undefined);
+          if (res && res.ok) {
+            const pack = validatePack(await res.json());
+            if (pack) return pack;
+          }
+        } catch {
+        } finally {
+          if (timer !== null) clearTimeout(timer);
+        }
       }
-      const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
-      if (!res || !res.ok) return null;
-      return validatePack(await res.json());
-    } catch {
       return null;
     } finally {
-      if (timer !== null) clearTimeout(timer);
       inFlight.delete(lang);
     }
   })();

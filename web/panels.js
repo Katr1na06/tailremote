@@ -1,5 +1,6 @@
 import { installBarDrag } from './mobile-ui.js';
 import { api } from './api.js';
+import { installControlCenter } from './control-center.js';
 import { displayModeControls, getDisplayModeVersion, resolveOfferMaxSize, viewerMatchTarget, windowsDisplayModes } from './display-mode.js';
 import { localizeError, onLanguageChange, t } from './i18n.js';
 import { el, formatNetworkPath, renderStreamPanel, segmentedField } from './panel-stream.js';
@@ -67,6 +68,7 @@ export function installPanels({
   onHostUpdate,
   showToast,
   restoreStageFocus,
+  fallbackToH264,
 }) {
   installBarDrag(toolbar, clearHideTimer, scheduleHide, restoreStageFocus);
   const content = $('panelContent');
@@ -76,6 +78,7 @@ export function installPanels({
   let syncDataSaverUi = null;
   let syncOpenDisplayPanel = null;
   let creatingVirtualDisplay = false;
+  let controlCenter = null;
 
   let update = null;
   const updateButton = $('updateButton');
@@ -90,14 +93,15 @@ export function installPanels({
     updateButton.style.setProperty('--update-progress', state === 'downloading' ? pct : 30);
     updateButton.title = t('update.buttonTitle', { version: update?.available || '' });
     if (panel.open && activeTrigger === updateButton) {
-      if (update) renderUpdate();
+      if (update) mountUpdateContent(content);
       else closePanel();
     }
+    controlCenter?.syncUpdate();
   }
 
-  function renderUpdate() {
+  function mountUpdateContent(target = content) {
     if (!update) return;
-    content.replaceChildren();
+    target.replaceChildren();
     const card = el('div', null, 'updateCard');
     const header = el('div', null, 'updateHeader');
     header.append(el('span', t('update.panelTitle'), 'updateTitle'),
@@ -130,11 +134,11 @@ export function installPanels({
       };
       card.append(button);
     }
-    content.append(card);
+    target.append(card);
   }
 
   updateButton.onclick = () => {
-    if (update && openPanel(t('update.panelTitle'), updateButton)) renderUpdate();
+    if (update && openPanel(t('update.panelTitle'), updateButton)) mountUpdateContent(content);
   };
 
   function closePanel() {
@@ -152,6 +156,7 @@ export function installPanels({
     if (activeTrigger) activeTrigger.setAttribute('aria-expanded', 'false');
     disposeStream?.();
     disposeStream = null;
+    controlCenter?.dispose();
     input.releaseAll();
     disposeModes();
     syncDataSaverUi = null;
@@ -175,6 +180,7 @@ export function installPanels({
     syncOpenDisplayPanel = null;
     disposeStream?.();
     disposeStream = null;
+    controlCenter?.dispose();
     const trigger = activeTrigger;
     if (activeTrigger) {
       activeTrigger.setAttribute('aria-expanded', 'false');
@@ -197,10 +203,11 @@ export function installPanels({
     }
   });
 
-  async function openDisplayPanel(trigger = $('displayButton')) {
-    if (!openPanel(t('toolbar.display'), trigger, 'display')) return;
+  async function mountDisplayContent(container, { onScaleChange, onDisplayUpdated } = {}) {
+    disposeModes();
+    syncOpenDisplayPanel = null;
     const listBox = el('div', null, 'displaySection');
-    content.append(listBox);
+    container.append(listBox);
 
     const hostSnapshot = getHost();
     const clearDisplayError = () => listBox.querySelectorAll('.displayError').forEach((n) => n.remove());
@@ -342,6 +349,7 @@ export function installPanels({
         }
         setDisplay(updated);
         refreshBadges();
+        onDisplayUpdated?.(updated);
         if (!touchViewer && getPrefs() && (applied || resized)) zoom.setViewMode(getPrefs().view);
         if (listBox.isConnected) {
           const activeMeta = listBox.querySelector('.displayRow.active .rowMeta');
@@ -366,10 +374,10 @@ export function installPanels({
       if (!modeHost?.querySelector('fieldset:disabled')) renderModeControls(getHost());
     };
     if (!touchViewer || showModes) {
-      content.append(el('div', null, 'panelDivider'));
+      container.append(el('div', null, 'panelDivider'));
 
       const controlsBox = el('div', null, 'controlsSection');
-      content.append(controlsBox);
+      container.append(controlsBox);
       if (!touchViewer) {
         segmentedField(
           controlsBox,
@@ -385,6 +393,7 @@ export function installPanels({
             prefs.view = mode;
             save();
             zoom.setViewMode(mode);
+            onScaleChange?.(mode);
           },
         );
       }
@@ -427,6 +436,7 @@ export function installPanels({
       setDisplay(latestDisplay);
       onHdrChange();
       refreshBadges();
+      onDisplayUpdated?.(latestDisplay);
       if (!touchViewer && resized && getPrefs()) zoom.setViewMode(getPrefs().view);
     }
     if (listSignature(latestHost) !== initialSignature) {
@@ -435,6 +445,16 @@ export function installPanels({
     if (displayChanged) {
       renderModeControls(latestHost);
     }
+  }
+
+  function disposeDisplayModes() {
+    disposeModes();
+    syncOpenDisplayPanel = null;
+  }
+
+  async function openDisplayPanel(trigger = $('displayButton')) {
+    if (!openPanel(t('toolbar.display'), trigger, 'display')) return;
+    await mountDisplayContent(content);
   }
   $('displayButton').onclick = () => openDisplayPanel($('displayButton'));
 
@@ -485,6 +505,7 @@ export function installPanels({
     save();
     refreshBadges();
     syncDataSaverUi?.(currentPrefs.dataSaver);
+    controlCenter?.syncDataSaver(currentPrefs.dataSaver);
     if (hdrChanged()) return connect();
     const nextMaxSize = resolveOfferMaxSize(touchViewer, getDisplay(), currentPrefs.dataSaver);
     updateLiveStream({
@@ -523,7 +544,47 @@ export function installPanels({
     disposeStream = streamPanel.dispose;
   };
 
-  return { closePanel, openDisplayPanel, refreshUpdate, setDataSaver };
+  controlCenter = installControlCenter({
+    panel,
+    content,
+    zoom,
+    touchViewer,
+    input,
+    getHost,
+    getDisplay,
+    getPrefs,
+    getSwapCtrlCmd,
+    setSwapCtrlCmd,
+    getCurrent,
+    save,
+    setDataSaver,
+    fallbackToH264,
+    refreshHud,
+    subscribeRtcStats,
+    copyQuality,
+    getLatestRtcStats,
+    openPanel,
+    closePanel,
+    mountDisplayContent,
+    disposeDisplayModes,
+    mountUpdateContent,
+    getUpdate: () => update,
+  });
+
+  const controlCenterButton = $('controlCenterButton');
+  if (controlCenterButton) {
+    controlCenterButton.onclick = () => controlCenter.open(controlCenterButton);
+  }
+
+  return {
+    closePanel,
+    openDisplayPanel,
+    openControlCenter: (trigger) => controlCenter.open(trigger),
+    refreshUpdate,
+    setDataSaver,
+    syncControlCenterSound: () => controlCenter?.syncSound(),
+    syncControlCenterSummary: () => controlCenter?.syncSummary(),
+  };
 }
 
 function viewerName() {

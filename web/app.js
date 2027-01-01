@@ -224,6 +224,7 @@ function startViewer() {
     $('displayMismatchDot').hidden = !mismatch;
     setLabel('qualityButton', prefs.dataSaver ? t('panel.dataSaver') : t('panel.auto'));
     $('qualityButton').title = t('toolbar.streamTitle');
+    panels?.syncControlCenterSummary?.();
   }
 
   function restoreStageFocus(expectedEl) {
@@ -245,6 +246,7 @@ function startViewer() {
     setLabel('sound', t('toolbar.sound'));
     $('sound').setAttribute('aria-pressed', String(active));
     $('sound').title = active ? t('toolbar.mute') : t('toolbar.unmute');
+    panels?.syncControlCenterSound?.();
   }
 
   $('sound').onclick = async () => {
@@ -631,7 +633,7 @@ function startViewer() {
     refreshBadges();
     session.connect();
   };
-  $('fallbackH264Button').onclick = () => {
+  const fallbackToH264 = () => {
     if (overlay.hostUpdating || !display || !prefs) return;
     session.resetStartupRecovery();
     session.resetHevcAutoFallback();
@@ -640,6 +642,7 @@ function startViewer() {
     refreshBadges();
     session.connect();
   };
+  $('fallbackH264Button').onclick = fallbackToH264;
   $('addVirtualButton').onclick = async () => {
     const button = $('addVirtualButton');
     button.disabled = true;
@@ -733,6 +736,7 @@ function startViewer() {
     onHostUpdate: overlay.receiveHostUpdate,
     showToast: (msg, ms) => transfer.showToast(msg, ms),
     restoreStageFocus,
+    fallbackToH264,
   });
   displaySwitcher = installDisplaySwitcher({
     toolbar,

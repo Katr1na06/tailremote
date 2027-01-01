@@ -1814,6 +1814,218 @@ dialog select:hover {
   border-color: var(--accent);
   color: var(--accent-ink);
 }
+dialog[data-kind='control-center'] {
+  width: min(580px, calc(100% - 24px));
+  padding: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+dialog[data-kind='control-center']:not([open]) {
+  display: none;
+}
+dialog[data-kind='control-center'] #panelContent {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.ccShell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  max-height: calc(100dvh - 112px);
+}
+.ccSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.ccSummaryChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  line-height: 1.3;
+  max-width: 100%;
+}
+.ccSummaryKey {
+  color: var(--faint);
+  flex: none;
+}
+.ccSummaryVal {
+  color: var(--ink);
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ccBody {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-height: 240px;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.ccNav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 124px;
+  flex: none;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.ccNavBtn {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent !important;
+  color: var(--faint) !important;
+  font-size: 13px;
+  font-weight: 540;
+  white-space: nowrap;
+}
+.ccNavBtn:not(.active):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07) !important;
+  border-color: transparent !important;
+  color: var(--ink) !important;
+}
+.ccNavBtn.active,
+.ccNavBtn[aria-selected='true'] {
+  background: var(--accent-soft) !important;
+  border-color: rgba(96, 165, 250, 0.32) !important;
+  color: var(--accent-ink) !important;
+}
+.ccPane {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.ccPane .controlsSection .field {
+  padding: 0 2px;
+}
+.ccPane details {
+  margin-top: 4px;
+  padding-top: 0;
+  border-top: 0;
+}
+.ccInfoRow {
+  padding: 5px 0;
+}
+.ccValue {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ccInlineBtn {
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 540;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.ccDisabledGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ccDisabledRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+.ccDisabledLabel {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ccBadgeUnsupported {
+  flex: none;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--faint);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.ccUpdateSlot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+@media (max-width: 520px) {
+  dialog[data-kind='control-center'] {
+    width: calc(100% - 20px);
+    padding: 12px;
+  }
+  .ccBody {
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+  }
+  .ccNav {
+    flex-direction: row;
+    width: 100%;
+    padding: 0 0 8px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+  .ccNav::-webkit-scrollbar {
+    display: none;
+  }
+  .ccNavBtn {
+    width: auto;
+    flex: none;
+    min-height: 34px;
+    padding: 6px 12px;
+    text-align: center;
+  }
+  .ccSummary {
+    gap: 5px;
+    padding-bottom: 8px;
+  }
+}
 [aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent-ink);

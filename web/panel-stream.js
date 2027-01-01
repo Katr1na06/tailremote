@@ -43,27 +43,9 @@ export function segmentedField(parent, label, choices, selected, onChange) {
   return row;
 }
 
-export function renderStreamPanel({
-  panel,
-  content,
-  touchViewer,
-  input,
-  getHost,
-  getPrefs,
-  getSwapCtrlCmd,
-  setSwapCtrlCmd,
-  getCurrent,
-  save,
-  setDataSaver,
-  refreshHud,
-  subscribeRtcStats,
-  copyQuality,
-  getLatestRtcStats,
-  closePanel,
-}) {
-  const prefs = getPrefs();
+export function renderStreamModeField(parent, prefs, setDataSaver, { showDescription = true } = {}) {
   const modeRow = segmentedField(
-    content,
+    parent,
     t('panel.streamMode'),
     [
       ['auto', t('panel.auto')],
@@ -77,38 +59,100 @@ export function renderStreamPanel({
     if (modeButtons[0]) modeButtons[0].setAttribute('aria-pressed', String(!isSaver));
     if (modeButtons[1]) modeButtons[1].setAttribute('aria-pressed', String(Boolean(isSaver)));
   };
-  content.append(el('p', t('panel.streamModeDesc'), 'sub'));
-  segmentedField(
-    content,
+  if (showDescription) parent.append(el('p', t('panel.streamModeDesc'), 'sub'));
+  return { modeRow, syncDataSaverUi };
+}
+
+export function renderStatsHudField(parent, { getPrefs, save, refreshHud, onChange }) {
+  const prefs = getPrefs();
+  return segmentedField(
+    parent,
     t('panel.statsHud'),
     [
       ['off', t('panel.off')],
       ['on', t('panel.on')],
     ],
-    prefs.hud ? 'on' : 'off',
+    prefs?.hud ? 'on' : 'off',
     (v) => {
       const currentPrefs = getPrefs();
       if (!currentPrefs) return;
       currentPrefs.hud = v === 'on';
       save();
       refreshHud();
+      onChange?.(currentPrefs.hud);
     },
   );
-  if (getHost()?.platform === 'windows') {
-    const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
-    cadBtn.type = 'button';
-    cadBtn.onclick = () => {
-      input?.sendSas?.();
-      closePanel();
-    };
-    content.append(cadBtn);
-  }
+}
+
+export function renderSendCadButton(parent, { input, closePanel }) {
+  const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
+  cadBtn.type = 'button';
+  cadBtn.onclick = () => {
+    input?.sendSas?.();
+    closePanel();
+  };
+  parent.append(cadBtn);
+  return cadBtn;
+}
+
+export function renderSwapCtrlCmdField(parent, { getSwapCtrlCmd, setSwapCtrlCmd, onChange }) {
+  return segmentedField(
+    parent,
+    t('panel.swapCtrlCmd'),
+    [
+      ['off', t('panel.off')],
+      ['on', t('panel.on')],
+    ],
+    getSwapCtrlCmd?.() ? 'on' : 'off',
+    (v) => {
+      const enabled = v === 'on';
+      setSwapCtrlCmd?.(enabled);
+      onChange?.(enabled);
+    },
+  );
+}
+
+export function createCopyDiagnosticsButton({ getCurrent, copyQuality }) {
+  const qualityCopy = el('button', t('ai.copy'), 'panelActionBtn');
+  qualityCopy.type = 'button';
+  let qualityCopyTimer;
+  qualityCopy.onclick = async () => {
+    const session = getCurrent();
+    if (session?.pc.connectionState !== 'connected') return;
+    const ok = await copyQuality(session);
+    if (ok && qualityCopy.isConnected) {
+      qualityCopy.textContent = t('ai.copied');
+      clearTimeout(qualityCopyTimer);
+      qualityCopyTimer = setTimeout(() => { qualityCopy.textContent = t('ai.copy'); }, 2000);
+    }
+  };
+  return {
+    button: qualityCopy,
+    dispose() {
+      clearTimeout(qualityCopyTimer);
+    },
+  };
+}
+
+export function renderDiagnosticsDetails({
+  panel,
+  container,
+  touchViewer,
+  getHost,
+  getSwapCtrlCmd,
+  setSwapCtrlCmd,
+  getCurrent,
+  subscribeRtcStats,
+  copyQuality,
+  getLatestRtcStats,
+  includeSwapCtrlCmd = true,
+  includeCopyButton = true,
+}) {
   const details = el('details');
   const summary = el('summary', t('panel.advanced'));
   details.append(summary);
-  if (canSwapCtrlCmd(getHost()?.platform, touchViewer)) {
-    segmentedField(details, t('panel.swapCtrlCmd'), [['off', t('panel.off')], ['on', t('panel.on')]],
-      getSwapCtrlCmd?.() ? 'on' : 'off', (v) => setSwapCtrlCmd?.(v === 'on'));
+  if (includeSwapCtrlCmd && canSwapCtrlCmd(getHost()?.platform, touchViewer)) {
+    renderSwapCtrlCmdField(details, { getSwapCtrlCmd, setSwapCtrlCmd });
   }
   const readings = el('dl', null, 'readings');
   function reading(label) {
@@ -145,21 +189,11 @@ export function renderStreamPanel({
   };
   relayFixRow.append(relayFixBtn);
   readings.append(relayFixRow);
-  const qualityCopy = el('button', t('ai.copy'), 'panelActionBtn');
-  qualityCopy.type = 'button';
-  let qualityCopyTimer;
-  qualityCopy.onclick = async () => {
-    const session = getCurrent();
-    if (session?.pc.connectionState !== 'connected') return;
-    const ok = await copyQuality(session);
-    if (ok && qualityCopy.isConnected) {
-      qualityCopy.textContent = t('ai.copied');
-      clearTimeout(qualityCopyTimer);
-      qualityCopyTimer = setTimeout(() => { qualityCopy.textContent = t('ai.copy'); }, 2000);
-    }
-  };
-  details.append(readings, qualityCopy);
-  content.append(details);
+
+  const copyCtrl = includeCopyButton ? createCopyDiagnosticsButton({ getCurrent, copyQuality }) : null;
+  details.append(readings);
+  if (copyCtrl) details.append(copyCtrl.button);
+  container.append(details);
 
   const join = (...values) => values.filter(Boolean).join(' · ');
   const renderNetwork = () => {
@@ -276,13 +310,58 @@ export function renderStreamPanel({
   }
 
   return {
-    syncDataSaverUi,
+    details,
     dispose() {
       stopStats?.();
       stopStats = null;
-      clearTimeout(qualityCopyTimer);
+      copyCtrl?.dispose();
       clearTimeout(relayCopyTimer);
       relayCopyTimer = null;
     },
+  };
+}
+
+export function renderStreamPanel({
+  panel,
+  content,
+  touchViewer,
+  input,
+  getHost,
+  getPrefs,
+  getSwapCtrlCmd,
+  setSwapCtrlCmd,
+  getCurrent,
+  save,
+  setDataSaver,
+  refreshHud,
+  subscribeRtcStats,
+  copyQuality,
+  getLatestRtcStats,
+  closePanel,
+}) {
+  const prefs = getPrefs();
+  const { syncDataSaverUi } = renderStreamModeField(content, prefs, setDataSaver);
+  renderStatsHudField(content, { getPrefs, save, refreshHud });
+  if (getHost()?.platform === 'windows') {
+    renderSendCadButton(content, { input, closePanel });
+  }
+  const diag = renderDiagnosticsDetails({
+    panel,
+    container: content,
+    touchViewer,
+    getHost,
+    getSwapCtrlCmd,
+    setSwapCtrlCmd,
+    getCurrent,
+    subscribeRtcStats,
+    copyQuality,
+    getLatestRtcStats,
+    includeSwapCtrlCmd: true,
+    includeCopyButton: true,
+  });
+
+  return {
+    syncDataSaverUi,
+    dispose: diag.dispose,
   };
 }
